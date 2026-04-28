@@ -1,0 +1,48 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: #0d1117;
+  --surface: #161b22;
+  --border: #30363d;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  background-color: var(--bg);
+  color: #e6edf3;
+  font-family: 'Inter', system-ui, sans-serif;
+  min-height: 100vh;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 3px;
+}
+
+.signal-badge {
+  @apply inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-semibold;
+}
+
+.signal-STRONG_BUY { @apply bg-buy/20 text-buy border border-buy/30; }
+.signal-BUY { @apply bg-buy/10 text-green-400 border border-green-400/20; }
+.signal-HOLD { @apply bg-yellow-500/10 text-yellow-400 border border-yellow-400/20; }
+.signal-SELL { @apply bg-sell/10 text-red-400 border border-red-400/20; }
+.signal-STRONG_SELL { @apply bg-sell/20 text-sell border border-sell/30; }
+
+.metric-card {
+  @apply bg-surface border border-border rounded-xl p-4 flex flex-col gap-1;
+}
