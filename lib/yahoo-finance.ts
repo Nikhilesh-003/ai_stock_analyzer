@@ -192,6 +192,8 @@ export async function getMetrics(ticker: string): Promise<StockMetrics> {
     ticker,
     ...quote,
     ...fundamentals,
+    beta: null,
+    revenuePerShare: fundamentals.revenuePerShare ?? null,
   };
 }
 
