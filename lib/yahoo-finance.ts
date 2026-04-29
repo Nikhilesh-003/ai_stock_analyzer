@@ -18,6 +18,7 @@ export interface StockMetrics {
   currency: string;
   marketCap: number | null;
   pe: number | null;
+  industryPE: number | null;
   pb: number | null;
   eps: number | null;
   dividendYield: number | null;
@@ -25,6 +26,7 @@ export interface StockMetrics {
   low52w: number | null;
   beta: number | null;
   roe: number | null;
+  roce: number | null;
   debtToEquity: number | null;
   revenuePerShare: number | null;
   currentRatio: number | null;
@@ -53,7 +55,23 @@ const SCREENER_HEADERS = {
   'Accept-Language': 'en-US,en;q=0.5',
 };
 
-// ── Yahoo Finance: chart data (no auth needed) ────────────────────────────
+// Retry wrapper for transient failures
+async function fetchWithRetry(url: string, options: RequestInit, retries = 2): Promise<Response> {
+  for (let i = 0; i <= retries; i++) {
+    try {
+      const res = await fetch(url, options);
+      if (res.ok || res.status === 404) return res; // don't retry 404
+      if (i === retries) return res;
+      await new Promise((r) => setTimeout(r, 300 * (i + 1)));
+    } catch (e) {
+      if (i === retries) throw e;
+      await new Promise((r) => setTimeout(r, 300 * (i + 1)));
+    }
+  }
+  throw new Error('Unexpected retry exhaustion');
+}
+
+// ── Yahoo Finance: historical OHLCV ──────────────────────────────────────
 
 export async function getHistoricalData(
   ticker: string,
@@ -61,17 +79,33 @@ export async function getHistoricalData(
   interval: string = '1d'
 ): Promise<OHLCVCandle[]> {
   const url = `${YF_BASE}/v8/finance/chart/${encodeURIComponent(ticker)}?interval=${interval}&range=${range}`;
-  const res = await fetch(url, { headers: YF_HEADERS, next: { revalidate: 300 } });
+  const res = await fetchWithRetry(url, { headers: YF_HEADERS, next: { revalidate: 300 } } as RequestInit);
   if (!res.ok) throw new Error(`Chart data unavailable (${res.status}) for ${ticker}`);
-  const data = await res.json() as { chart?: { result?: Array<{ timestamp?: number[]; indicators?: { quote?: Array<{ open?: (number|null)[]; high?: (number|null)[]; low?: (number|null)[]; close?: (number|null)[]; volume?: (number|null)[] }> } }> } };
 
+  type ChartResponse = {
+    chart?: {
+      result?: Array<{
+        timestamp?: number[];
+        indicators?: {
+          quote?: Array<{
+            open?: (number | null)[];
+            high?: (number | null)[];
+            low?: (number | null)[];
+            close?: (number | null)[];
+            volume?: (number | null)[];
+          }>;
+        };
+      }>;
+    };
+  };
+  const data = (await res.json()) as ChartResponse;
   const result = data?.chart?.result?.[0];
   if (!result) throw new Error(`No chart data for ${ticker}`);
 
   const timestamps = result.timestamp ?? [];
   const q = result.indicators?.quote?.[0] ?? {};
-
   const candles: OHLCVCandle[] = [];
+
   for (let i = 0; i < timestamps.length; i++) {
     const c = q.close?.[i];
     if (c == null) continue;
@@ -87,15 +121,29 @@ export async function getHistoricalData(
   return candles;
 }
 
-// ── Yahoo Finance: basic price quote ─────────────────────────────────────
+// ── Yahoo Finance: basic price quote (chart meta, no crumb needed) ────────
 
-async function getYFQuote(ticker: string): Promise<{ price: number; change: number; changePercent: number; high52w: number | null; low52w: number | null; marketCap: number | null; name: string; currency: string }> {
-  // Use the chart meta which is available without crumb
+async function getYFQuote(ticker: string): Promise<{
+  price: number; change: number; changePercent: number;
+  high52w: number | null; low52w: number | null;
+  marketCap: number | null; name: string; currency: string;
+}> {
   const url = `${YF_BASE}/v8/finance/chart/${encodeURIComponent(ticker)}?interval=1d&range=5d`;
-  const res = await fetch(url, { headers: YF_HEADERS, next: { revalidate: 60 } });
+  const res = await fetchWithRetry(url, { headers: YF_HEADERS, next: { revalidate: 60 } } as RequestInit);
   if (!res.ok) throw new Error(`Price data unavailable (${res.status}) for ${ticker}`);
-  const data = await res.json() as { chart?: { result?: Array<{ meta?: { regularMarketPrice?: number; previousClose?: number; chartPreviousClose?: number; currency?: string; longName?: string; shortName?: string; fiftyTwoWeekHigh?: number; fiftyTwoWeekLow?: number; marketCap?: number } }> } };
 
+  type QuoteResponse = {
+    chart?: {
+      result?: Array<{
+        meta?: {
+          regularMarketPrice?: number; previousClose?: number; chartPreviousClose?: number;
+          currency?: string; longName?: string; shortName?: string;
+          fiftyTwoWeekHigh?: number; fiftyTwoWeekLow?: number; marketCap?: number;
+        };
+      }>;
+    };
+  };
+  const data = (await res.json()) as QuoteResponse;
   const meta = data?.chart?.result?.[0]?.meta;
   if (!meta?.regularMarketPrice) throw new Error(`No price data for ${ticker}`);
 
@@ -115,68 +163,76 @@ async function getYFQuote(ticker: string): Promise<{ price: number; change: numb
   };
 }
 
-// ── Screener.in: fundamentals ─────────────────────────────────────────────
+// ── Screener.in: fundamentals + sector PE ────────────────────────────────
 
-function parseScreenerNumber(raw: string): number | null {
+function parseNum(raw: string): number | null {
   if (!raw) return null;
-  // Remove commas, %, ₹ signs; handle negative values
   const cleaned = raw.replace(/[₹,%\s]/g, '').replace(/,/g, '');
   const n = parseFloat(cleaned);
   return isNaN(n) ? null : n;
 }
 
-async function getScreenerFundamentals(nseSymbol: string): Promise<{
-  pe: number | null; pb: number | null; dividendYield: number | null;
-  roe: number | null; eps: number | null; debtToEquity: number | null;
-  grossMargins: number | null; operatingMargins: number | null;
-  currentRatio: number | null; revenuePerShare: number | null;
-}> {
-  const empty = { pe: null, pb: null, dividendYield: null, roe: null, eps: null, debtToEquity: null, grossMargins: null, operatingMargins: null, currentRatio: null, revenuePerShare: null };
+type ScreenerFundamentals = {
+  pe: number | null; industryPE: number | null; pb: number | null;
+  dividendYield: number | null; roe: number | null; roce: number | null;
+  eps: number | null; debtToEquity: number | null; currentRatio: number | null;
+  grossMargins: number | null; operatingMargins: number | null; revenuePerShare: number | null;
+};
 
+const EMPTY_FUNDAMENTALS: ScreenerFundamentals = {
+  pe: null, industryPE: null, pb: null, dividendYield: null, roe: null,
+  roce: null, eps: null, debtToEquity: null, currentRatio: null,
+  grossMargins: null, operatingMargins: null, revenuePerShare: null,
+};
+
+async function getScreenerFundamentals(nseSymbol: string): Promise<ScreenerFundamentals> {
   try {
-    // Remove .NS / .BO suffix; screener uses base symbol
     const symbol = nseSymbol.replace(/\.(NS|BO)$/i, '').toUpperCase();
-    const url = `https://www.screener.in/company/${symbol}/consolidated/`;
 
-    const res = await fetch(url, {
-      headers: SCREENER_HEADERS,
-      next: { revalidate: 3600 },
-    });
+    // Try consolidated first, fall back to standalone
+    for (const variant of ['consolidated', '']) {
+      const url = `https://www.screener.in/company/${symbol}/${variant ? variant + '/' : ''}`;
+      const res = await fetchWithRetry(url, {
+        headers: SCREENER_HEADERS,
+        next: { revalidate: 3600 },
+      } as RequestInit);
 
-    if (!res.ok) return empty;
-    const html = await res.text();
-    const $ = cheerio.load(html);
+      if (!res.ok) continue;
+      const html = await res.text();
+      const $ = cheerio.load(html);
 
-    const ratios: Record<string, number | null> = {};
+      const ratios: Record<string, number | null> = {};
 
-    // Parse the top-ratios section
-    $('#top-ratios li').each((_, el) => {
-      const name = $(el).find('.name').text().trim().toLowerCase();
-      const value = $(el).find('.value, .number').first().text().trim();
-      ratios[name] = parseScreenerNumber(value);
-    });
+      $('#top-ratios li').each((_, el) => {
+        const name = $(el).find('.name').text().trim().toLowerCase();
+        const rawVal = $(el).find('.value, .number').first().text().trim();
+        // Some values have a sub-span (e.g. "23.5 / 27.1") — take first number
+        const firstNum = rawVal.split('/')[0].trim();
+        ratios[name] = parseNum(firstNum);
+      });
 
-    // Fallback: parse from ratio list with different selectors
-    $('[class*="ratio"]').each((_, el) => {
-      const text = $(el).text();
-      const peMatch = text.match(/Stock P\/E[\s:]+([0-9,.]+)/i);
-      if (peMatch) ratios['stock p/e'] = parseScreenerNumber(peMatch[1]);
-    });
-
-    return {
-      pe: ratios['stock p/e'] ?? ratios['p/e'] ?? null,
-      pb: ratios['price to book value'] ?? ratios['p/b'] ?? null,
-      dividendYield: ratios['dividend yield'] ?? null,
-      roe: ratios['return on equity'] ?? ratios['roe'] ?? null,
-      eps: ratios['earning per share (eps)'] ?? ratios['eps'] ?? null,
-      debtToEquity: ratios['debt to equity'] ?? null,
-      grossMargins: null,
-      operatingMargins: null,
-      currentRatio: ratios['current ratio'] ?? null,
-      revenuePerShare: null,
-    };
+      // If we got at least PE, use this variant
+      const pe = ratios['stock p/e'] ?? ratios['p/e'] ?? null;
+      if (pe !== null || Object.keys(ratios).length > 2) {
+        return {
+          pe,
+          industryPE: ratios['industry p/e'] ?? null,
+          pb: ratios['price to book value'] ?? ratios['p/b'] ?? null,
+          dividendYield: ratios['dividend yield'] ?? null,
+          roe: ratios['return on equity'] ?? ratios['roe'] ?? null,
+          roce: ratios['roce'] ?? ratios['return on capital employed'] ?? null,
+          eps: ratios['earning per share (eps)'] ?? ratios['eps (ttm)'] ?? ratios['eps'] ?? null,
+          debtToEquity: ratios['debt to equity'] ?? null,
+          currentRatio: ratios['current ratio'] ?? null,
+          grossMargins: null,
+          operatingMargins: null,
+          revenuePerShare: null,
+        };
+      }
+    }
+    return EMPTY_FUNDAMENTALS;
   } catch {
-    return empty;
+    return EMPTY_FUNDAMENTALS;
   }
 }
 
@@ -188,13 +244,7 @@ export async function getMetrics(ticker: string): Promise<StockMetrics> {
     getScreenerFundamentals(ticker),
   ]);
 
-  return {
-    ticker,
-    ...quote,
-    ...fundamentals,
-    beta: null,
-    revenuePerShare: fundamentals.revenuePerShare ?? null,
-  };
+  return { ticker, ...quote, ...fundamentals, beta: null };
 }
 
 // ── Search ────────────────────────────────────────────────────────────────
@@ -203,7 +253,9 @@ export async function searchStocks(query: string): Promise<SearchResult[]> {
   const url = `${YF_BASE}/v1/finance/search?q=${encodeURIComponent(query)}&quotesCount=8&newsCount=0&listsCount=0`;
   const res = await fetch(url, { headers: YF_HEADERS });
   if (!res.ok) return [];
-  const data = await res.json() as { quotes?: Array<{ quoteType?: string; symbol?: string; longname?: string; shortname?: string; exchange?: string }> };
+  const data = (await res.json()) as {
+    quotes?: Array<{ quoteType?: string; symbol?: string; longname?: string; shortname?: string; exchange?: string }>;
+  };
   return (data?.quotes ?? [])
     .filter((q) => q.quoteType === 'EQUITY')
     .map((q) => ({

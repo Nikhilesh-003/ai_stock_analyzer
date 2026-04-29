@@ -16,7 +16,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <span className="w-7 h-7 bg-accent rounded-lg flex items-center justify-center text-bg text-sm font-bold">S</span>
               <span className="text-white">Stock<span className="text-accent">Sense</span></span>
             </a>
-            <span className="text-xs text-muted hidden sm:block">Powered by Yahoo Finance + Claude AI</span>
+            <span className="text-xs text-muted hidden sm:block">NSE · BSE · Real-time analysis</span>
           </div>
         </nav>
         <main className="max-w-7xl mx-auto px-4 py-6">{children}</main>

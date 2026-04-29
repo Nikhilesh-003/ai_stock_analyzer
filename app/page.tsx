@@ -9,15 +9,15 @@ export default function HomePage() {
       <div className="text-center py-10 space-y-4">
         <div className="inline-flex items-center gap-2 text-xs bg-accent/10 text-accent border border-accent/20 rounded-full px-3 py-1">
           <Brain className="w-3.5 h-3.5" />
-          AI-powered • Beginner-friendly • Free data
+          NSE · BSE · Free · No account needed
         </div>
         <h1 className="text-3xl sm:text-4xl font-bold text-white">
-          Smart Stock Analysis<br />
-          <span className="text-accent">Made Simple</span>
+          Serious Stock Analysis<br />
+          <span className="text-accent">For Every Investor</span>
         </h1>
         <p className="text-muted max-w-lg mx-auto text-sm">
-          Enter any NSE/BSE stock to get candlestick charts with support & resistance zones,
-          key financial metrics, and AI-powered buy/sell recommendations — explained in plain English.
+          Enter any NSE/BSE stock to get interactive candlestick charts, support & resistance zones,
+          sector-benchmarked metrics, and plain-English analysis — built for beginners and serious investors alike.
         </p>
         <div className="flex justify-center pt-2">
           <SearchBar />
@@ -29,8 +29,8 @@ export default function HomePage() {
         {[
           { icon: BarChart2, label: 'Candlestick Charts', desc: 'Interactive charts with 7 time periods' },
           { icon: TrendingUp, label: 'Buy & Sell Zones', desc: 'AI-identified optimal entry/exit points' },
-          { icon: Brain, label: 'Claude AI Analysis', desc: 'Plain English explanations for beginners' },
-          { icon: Shield, label: 'Key Metrics', desc: 'PE, PB, ROE, Debt/Equity & more' },
+          { icon: Brain, label: 'Smart Analysis Engine', desc: 'Sector-benchmarked metrics + Q&A chat' },
+          { icon: Shield, label: 'Key Metrics', desc: 'PE vs sector avg, ROE, D/E & more' },
         ].map(({ icon: Icon, label, desc }) => (
           <div key={label} className="bg-surface border border-border rounded-xl p-4 space-y-1.5">
             <Icon className="w-5 h-5 text-accent" />

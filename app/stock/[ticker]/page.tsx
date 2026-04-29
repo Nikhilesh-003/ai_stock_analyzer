@@ -6,6 +6,7 @@ import { getMetrics, resolveNSETicker } from '@/lib/yahoo-finance';
 import MetricsTable from '@/components/MetricsTable';
 import AIAnalysis from '@/components/AIAnalysis';
 import AddToWatchlist from '@/components/AddToWatchlist';
+import StockChat from '@/components/StockChat';
 
 const CandlestickChart = dynamic(() => import('@/components/CandlestickChart'), {
   ssr: false,
@@ -154,8 +155,11 @@ export default async function StockPage({ params }: Props) {
       {/* Metrics */}
       <MetricsTable metrics={metrics} />
 
-      {/* AI Analysis */}
+      {/* Smart Analysis */}
       <AIAnalysis ticker={ticker} />
+
+      {/* Q&A Chat */}
+      <StockChat ticker={ticker} metrics={metrics} />
 
       {/* Disclaimer */}
       <div className="text-center text-xs text-muted pb-4">

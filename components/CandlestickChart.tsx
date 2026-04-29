@@ -90,7 +90,7 @@ export default function CandlestickChart({ ticker }: Props) {
     } as Partial<HistogramSeriesOptions>);
 
     chart.priceScale('volume').applyOptions({
-      scaleMargins: { top: 0.8, bottom: 0 },
+      scaleMargins: { top: 0.75, bottom: 0 },
     });
 
     chartRef.current = chart;
@@ -132,7 +132,7 @@ export default function CandlestickChart({ ticker }: Props) {
       const volumeData = candles.map((c) => ({
         time: c.time as unknown as import('lightweight-charts').Time,
         value: c.volume,
-        color: c.close >= c.open ? '#3fb95030' : '#f8514930',
+        color: c.close >= c.open ? '#3fb95055' : '#f8514955',
       }));
 
       candleSeriesRef.current.setData(chartCandles);

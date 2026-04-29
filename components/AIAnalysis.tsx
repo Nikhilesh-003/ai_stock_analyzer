@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Brain, TrendingUp, TrendingDown, AlertTriangle, Clock, CheckCircle2, Loader2 } from 'lucide-react';
+import { BarChart2, TrendingUp, TrendingDown, AlertTriangle, Clock, CheckCircle2, Loader2 } from 'lucide-react';
 import type { StockAnalysis } from '@/lib/claude';
 import type { SRLevel, Zone } from '@/lib/technical-analysis';
 
@@ -64,7 +64,7 @@ export default function AIAnalysis({ ticker }: Props) {
     return (
       <div className="bg-surface border border-border rounded-xl p-6 flex items-center gap-3 text-muted">
         <Loader2 className="w-5 h-5 animate-spin text-accent" />
-        <span className="text-sm">Generating AI analysis… this may take a few seconds</span>
+        <span className="text-sm">Running analysis…</span>
       </div>
     );
   }
@@ -72,7 +72,7 @@ export default function AIAnalysis({ ticker }: Props) {
   if (error || !data) {
     return (
       <div className="bg-surface border border-border rounded-xl p-6 text-sm text-muted">
-        Could not load analysis: {error ?? 'Unknown error'}
+        Analysis unavailable: {error ?? 'Unknown error'}
       </div>
     );
   }
@@ -84,9 +84,9 @@ export default function AIAnalysis({ ticker }: Props) {
     <div className="bg-surface border border-border rounded-xl p-6 space-y-6">
       <div className="flex items-center justify-between flex-wrap gap-4">
         <div className="flex items-center gap-2">
-          <Brain className="w-5 h-5 text-accent" />
-          <h2 className="text-base font-semibold text-white">AI Analysis</h2>
-          <span className="text-xs text-muted">by Claude</span>
+          <BarChart2 className="w-5 h-5 text-accent" />
+          <h2 className="text-base font-semibold text-white">Smart Analysis</h2>
+          <span className="text-xs text-muted bg-border px-2 py-0.5 rounded">Rule-based engine</span>
         </div>
         <span className={`signal-badge signal-${signal}`}>
           {signal === 'STRONG_BUY' || signal === 'BUY' ? (
@@ -170,7 +170,7 @@ export default function AIAnalysis({ ticker }: Props) {
       </div>
 
       <p className="text-xs text-muted border-t border-border pt-4">
-        This analysis is for educational purposes only and is not financial advice. Always do your own research before investing.
+        Analysis is based on technical support/resistance levels and fundamental ratios. Not financial advice — always do your own research.
       </p>
     </div>
   );
